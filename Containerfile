@@ -6,6 +6,6 @@ RUN cargo build --release
 
 FROM docker.io/library/debian:bookworm-slim
 COPY --from=build /app/target/release/rustycrab /usr/local/bin/rustycrab
-USER 65543
+USER 10001
 EXPOSE 9000
 CMD ["rustycrab"]
