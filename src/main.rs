@@ -7,7 +7,7 @@ mod state;
 
 use std::{sync::Arc, time::Duration};
 
-use axum::{routing::get, Router};
+use axum::{Router, routing::get};
 use tower_http::{cors::CorsLayer, trace::TraceLayer};
 use tracing_subscriber::EnvFilter;
 
@@ -44,7 +44,10 @@ async fn main() {
         .route("/health/live", get(health::live))
         .route("/health/ready", get(health::ready))
         .route("/public-reservations", get(public_reservations::list))
-        .route("/public-reservations/:id", get(public_reservations::get_one));
+        .route(
+            "/public-reservations/:id",
+            get(public_reservations::get_one),
+        );
 
     let app = Router::new()
         .nest("/api/v4/reservations", api)
