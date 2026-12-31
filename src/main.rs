@@ -14,7 +14,7 @@ use tracing_subscriber::EnvFilter;
 
 use crate::{
     config::Config,
-    routes::{health, public_reservations, status},
+    routes::{health, status},
     state::AppState,
 };
 
@@ -49,11 +49,7 @@ async fn main() {
         .route("/health", get(health::health))
         .route("/health/live", get(health::live))
         .route("/health/ready", get(health::ready))
-        .route("/public-reservations", get(public_reservations::list))
-        .route(
-            "/public-reservations/:id",
-            get(public_reservations::get_one),
-        );
+        .merge(routes::reservations::router(state.db.clone()));
 
     let app = Router::new()
         .nest("/api/v4/reservations", api)

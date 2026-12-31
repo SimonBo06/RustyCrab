@@ -93,11 +93,7 @@ async fn validate(token: &str) -> Result<Claims, String> {
 }
 
 fn unauthorized() -> Response {
-    (
-        StatusCode::UNAUTHORIZED,
-        [(header::WWW_AUTHENTICATE, "Bearer")],
-    )
-        .into_response()
+    (StatusCode::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, "Bearer")], axum::Json(serde_json::json!({"errors":[{"code":"not_authorized","message":"no (valid) authentication given"}]}))).into_response()
 }
 
 /// Middleware: rejects requests without a valid Bearer token.

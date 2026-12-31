@@ -1,3 +1,3 @@
 pub mod health;
-pub mod public_reservations;
+pub mod reservations;
 pub mod status;

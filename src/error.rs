@@ -7,6 +7,7 @@ use serde_json::json;
 
 pub enum ApiError {
     NotFound,
+    BadRequest,
     Internal(String),
 }
 
@@ -14,6 +15,11 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let (status, code, message) = match self {
             ApiError::NotFound => (StatusCode::NOT_FOUND, "not_found", "reservation not found"),
+            ApiError::BadRequest => (
+                StatusCode::BAD_REQUEST,
+                "schema_violation",
+                "invalid query parameter",
+            ),
             ApiError::Internal(detail) => {
                 tracing::error!(error = %detail, "internal error");
                 (

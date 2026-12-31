@@ -1,16 +1,14 @@
-use chrono::{DateTime, NaiveDate, Utc};
 use serde::Serialize;
-use uuid::Uuid;
 
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, Hash, sqlx::FromRow)]
 pub struct Reservation {
-    pub id: Uuid,
+    pub id: String,
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
-    pub from: NaiveDate,
-    pub to: NaiveDate,
-    pub room_id: Uuid,
+    pub from: String,
+    pub to: String,
+    pub room_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub deleted_at: Option<DateTime<Utc>>,
+    pub deleted_at: Option<String>,
 }
