@@ -569,3 +569,163 @@ pub fn router() -> Router<AppState> {
         .route_layer(middleware::from_fn(crate::auth::require_auth));
     public.merge(private)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reservation() -> Reservation {
+        Reservation {
+            id: "fb2d4c44-5bd8-4099-82bd-6f041b19bd1e".into(),
+            name: "Max Mustermann".into(),
+            comment: None,
+            from: "2027-03-10".into(),
+            to: "2027-03-11".into(),
+            room_id: "44b0a13f-ca5a-4ce1-bd93-bfe874e92bb7".into(),
+            deleted_at: None,
+        }
+    }
+
+    fn body(json: &str) -> Bytes {
+        Bytes::from(json.to_string())
+    }
+
+    fn error_code(err: ApiError) -> &'static str {
+        match err {
+            ApiError::BadRequest(code, _) | ApiError::Conflict(code, _) => code,
+            ApiError::NotFound => "not_found",
+            ApiError::PreconditionFailed => "etag_mismatch",
+            ApiError::Internal(_) => "internal_error",
+        }
+    }
+
+    #[test]
+    fn uuid_validation() {
+        assert!(is_uuid("fb2d4c44-5bd8-4099-82bd-6f041b19bd1e"));
+        assert!(!is_uuid("FB2D4C44-5BD8-4099-82BD-6F041B19BD1E"));
+        assert!(!is_uuid("fb2d4c44-5bd8-4099-82bd-6f041b19bd1"));
+        assert!(!is_uuid("fb2d4c44x5bd8-4099-82bd-6f041b19bd1e"));
+        assert!(!is_uuid(""));
+    }
+
+    #[test]
+    fn date_validation() {
+        assert!(is_date("2027-03-10"));
+        assert!(is_date("2028-02-29"));
+        assert!(is_date("2000-02-29"));
+        assert!(!is_date("2027-02-29"));
+        assert!(!is_date("1900-02-29"));
+        assert!(!is_date("2027-13-01"));
+        assert!(!is_date("2027-04-31"));
+        assert!(!is_date("2027-00-10"));
+        assert!(!is_date("0000-01-01"));
+        assert!(!is_date("2027-3-10"));
+        assert!(!is_date("10.03.2027"));
+    }
+
+    #[test]
+    fn name_validation() {
+        assert!(is_words("Max Mustermann"));
+        assert!(is_words("Jürgen Groß-Müller"));
+        assert!(!is_words(""));
+        assert!(!is_words(" Max"));
+        assert!(!is_words("Max "));
+        assert!(!is_words("Max  Mustermann"));
+        assert!(!is_words("Max!"));
+    }
+
+    #[test]
+    fn comment_validation() {
+        assert!(is_comment(""));
+        assert!(is_comment("I want only red pillows"));
+        assert!(is_comment("line one\nline two\n"));
+        assert!(!is_comment("\n"));
+        assert!(!is_comment("a\n\nb"));
+        assert!(!is_comment("tab\there"));
+        assert!(!is_comment(&"a".repeat(2049)));
+    }
+
+    #[test]
+    fn create_body_validation() {
+        let ok = r#"{"name":"Max Mustermann","from":"2027-03-10","to":"2027-03-11","room_id":"44b0a13f-ca5a-4ce1-bd93-bfe874e92bb7"}"#;
+        assert!(validate_create(&body(ok)).is_ok());
+
+        let cases = [
+            ("{kaputt", "invalid_json"),
+            (r#"{"name":"Max"}"#, "schema_violation"),
+            (
+                r#"{"name":"Max","from":"2027-03-10","to":"2027-03-11","room_id":"44b0a13f-ca5a-4ce1-bd93-bfe874e92bb7","extra":1}"#,
+                "schema_violation",
+            ),
+            (
+                r#"{"name":"Max","from":"2027-03-10","to":"2027-03-10","room_id":"44b0a13f-ca5a-4ce1-bd93-bfe874e92bb7"}"#,
+                "invalid_date_range",
+            ),
+            (
+                r#"{"name":"Max","from":"2027-03-12","to":"2027-03-10","room_id":"44b0a13f-ca5a-4ce1-bd93-bfe874e92bb7"}"#,
+                "invalid_date_range",
+            ),
+            (
+                r#"{"name":"Max","from":"2027-03-10","to":"2027-03-11","room_id":"not-a-uuid"}"#,
+                "schema_violation",
+            ),
+        ];
+        for (json, expected) in cases {
+            match validate_create(&body(json)) {
+                Ok(_) => panic!("expected {expected} for {json}"),
+                Err(e) => assert_eq!(error_code(e), expected, "body: {json}"),
+            }
+        }
+    }
+
+    #[test]
+    fn replacement_restore_flag() {
+        let base = r#""name":"Max","from":"2027-03-10","to":"2027-03-11","room_id":"44b0a13f-ca5a-4ce1-bd93-bfe874e92bb7""#;
+
+        let (_, restore) = validate_replacement(&body(&format!("{{{base}}}")))
+            .ok()
+            .unwrap();
+        assert!(!restore);
+
+        let (_, restore) = validate_replacement(&body(&format!("{{{base},\"deleted_at\":null}}")))
+            .ok()
+            .unwrap();
+        assert!(restore);
+
+        let err = validate_replacement(&body(&format!("{{{base},\"deleted_at\":\"2027-01-01\"}}")));
+        assert!(matches!(
+            err,
+            Err(ApiError::BadRequest("schema_violation", _))
+        ));
+    }
+
+    #[test]
+    fn etag_changes_with_content() {
+        let a = reservation();
+        let mut b = reservation();
+        assert_eq!(etag_of(&a), etag_of(&b));
+        b.name = "Erika Mustermann".into();
+        assert_ne!(etag_of(&a), etag_of(&b));
+    }
+
+    #[test]
+    fn if_match_handling() {
+        let r = reservation();
+        let mut headers = HeaderMap::new();
+        assert!(if_match_ok(&headers, Some(&r)), "no header -> ok");
+        assert!(if_match_ok(&headers, None), "no header, no resource -> ok");
+
+        headers.insert(
+            header::IF_MATCH,
+            HeaderValue::from_str(&etag_of(&r)).unwrap(),
+        );
+        assert!(if_match_ok(&headers, Some(&r)));
+        assert!(!if_match_ok(&headers, None));
+
+        headers.insert(header::IF_MATCH, HeaderValue::from_static("\"wrong\""));
+        assert!(!if_match_ok(&headers, Some(&r)));
+
+        headers.insert(header::IF_MATCH, HeaderValue::from_static("*"));
+        assert!(if_match_ok(&headers, Some(&r)));
+    }
+}
