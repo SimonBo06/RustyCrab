@@ -4,6 +4,7 @@ mod error;
 mod models;
 mod routes;
 mod state;
+mod auth;
 
 use std::{sync::Arc, time::Duration};
 
@@ -39,6 +40,7 @@ async fn main() {
     };
 
     let api = Router::new()
+        .route("/status/auth",axum::routing::get(crate::auth::status_auth).layer(axum::middleware::from_fn(crate::auth::require_auth)))
         .route("/status", get(status::get_status))
         .route("/health", get(health::health))
         .route("/health/live", get(health::live))
