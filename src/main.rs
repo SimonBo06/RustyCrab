@@ -49,7 +49,7 @@ async fn main() {
         .route("/health", get(health::health))
         .route("/health/live", get(health::live))
         .route("/health/ready", get(health::ready))
-        .merge(routes::reservations::router(state.db.clone()));
+        .merge(routes::reservations::router());
 
     let app = Router::new()
         .nest("/api/v4/reservations", api)
