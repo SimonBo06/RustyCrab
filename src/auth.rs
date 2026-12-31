@@ -93,7 +93,14 @@ async fn validate(token: &str) -> Result<Claims, String> {
 }
 
 fn unauthorized() -> Response {
-    (StatusCode::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, "Bearer")], axum::Json(serde_json::json!({"errors":[{"code":"not_authorized","message":"no (valid) authentication given"}]}))).into_response()
+    (
+        StatusCode::UNAUTHORIZED,
+        [(header::WWW_AUTHENTICATE, "Bearer")],
+        axum::Json(serde_json::json!({
+            "errors": [{ "code": "not_authorized", "message": "no (valid) authentication given" }]
+        })),
+    )
+        .into_response()
 }
 
 /// Middleware: rejects requests without a valid Bearer token.
@@ -116,7 +123,7 @@ pub async fn require_auth(mut req: Request, next: Next) -> Response {
             next.run(req).await
         }
         Err(e) => {
-            eprintln!("auth failed: {e}");
+            tracing::warn!(error = %e, "authentication failed");
             unauthorized()
         }
     }
