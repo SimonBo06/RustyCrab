@@ -15,13 +15,7 @@ patches:
 
         path: /spec/template/spec/containers/0/image
 
-        value: ghcr.io/simonbo06/rustycrab:local-dev
-
-      - op: replace
-
-        path: /spec/template/spec/containers/0/imagePullPolicy
-
-        value: Never
+        value: ghcr.io/simonbo06/rustycrab:latest
 
     target:
 
