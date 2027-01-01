@@ -476,13 +476,6 @@ async fn get_public(
     }
 }
 
-async fn create_public(State(state): State<AppState>, body: Bytes) -> Result<Response, ApiError> {
-    let p = validate_create(&body)?;
-    let r = create(&state, &p).await?;
-    log_write("create", &r.id, "anonymous");
-    Ok(created(r, "public-reservations", false))
-}
-
 async fn list_all(
     State(state): State<AppState>,
     Query(p): Query<ListParams>,
@@ -558,7 +551,7 @@ async fn delete_one(
 
 pub fn router() -> Router<AppState> {
     let public = Router::new()
-        .route("/public-reservations", get(list_public).post(create_public))
+        .route("/public-reservations", get(list_public))
         .route("/public-reservations/:id", get(get_public));
     let private = Router::new()
         .route("/reservations", get(list_all).post(create_private))

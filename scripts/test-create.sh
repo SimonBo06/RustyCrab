@@ -14,7 +14,6 @@ set -u
 BASE_URL=${BASE_URL:-http://localhost:9000/api/v4/reservations}
 KEYCLOAK_URL=${KEYCLOAK_URL:-http://localhost:9090}
 ASSETS_URL=${ASSETS_URL:-http://localhost:9090}
-PUB="$BASE_URL/public-reservations"
 PRIV="$BASE_URL/reservations"
 MISSING_ROOM=44b0a13f-ca5a-4ce1-bd93-bfe874e92bb7
 
@@ -60,21 +59,21 @@ echo "room: $ROOM, test year: $Y"
 CREATED=()
 
 # --- tests ---
-run "1 create public reservation" 201 "" -X POST "$PUB" -d "$(body "$ROOM" "$Y-01-10" "$Y-01-12")"
+run "1 create private reservation" 201 "" -X POST -H "$AUTH" "$PRIV" -d "$(body "$ROOM" "$Y-01-10" "$Y-01-12")"
 CREATED+=("$(jq -r '.id // empty' "$BODY")")
 [ -n "$(header location)" ] || { echo "FAIL  1b location header missing"; FAILED=$((FAILED + 1)); }
 
 run "2 same reservation again -> overlap" 409 overlapping_reservation \
-    -X POST "$PUB" -d "$(body "$ROOM" "$Y-01-10" "$Y-01-12")"
+    -X POST -H "$AUTH" "$PRIV" -d "$(body "$ROOM" "$Y-01-10" "$Y-01-12")"
 
-run "3 touching reservation is allowed" 201 "" -X POST "$PUB" -d "$(body "$ROOM" "$Y-01-12" "$Y-01-13")"
+run "3 touching reservation is allowed" 201 "" -X POST -H "$AUTH" "$PRIV" -d "$(body "$ROOM" "$Y-01-12" "$Y-01-13")"
 CREATED+=("$(jq -r '.id // empty' "$BODY")")
 
-run "4 from == to" 400 invalid_date_range -X POST "$PUB" -d "$(body "$ROOM" "$Y-02-01" "$Y-02-01")"
+run "4 from == to" 400 invalid_date_range -X POST -H "$AUTH" "$PRIV" -d "$(body "$ROOM" "$Y-02-01" "$Y-02-01")"
 
-run "5 invalid json" 400 invalid_json -X POST "$PUB" -d '{kaputt'
+run "5 invalid json" 400 invalid_json -X POST -H "$AUTH" "$PRIV" -d '{kaputt'
 
-run "6 unknown room" 400 room_not_found -X POST "$PUB" -d "$(body "$MISSING_ROOM" "$Y-03-01" "$Y-03-02")"
+run "6 unknown room" 400 room_not_found -X POST -H "$AUTH" "$PRIV" -d "$(body "$MISSING_ROOM" "$Y-03-01" "$Y-03-02")"
 
 run "7 private POST without token" 401 not_authorized -X POST "$PRIV" -d '{}'
 
